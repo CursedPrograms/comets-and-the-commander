@@ -28,9 +28,16 @@
 
 A 3D space RTS that runs in the browser. You fly the Commander, a carrier, through a sphere of space made of ten sectors, each held by a different enemy faction. The battle happens all around you: mine comets and asteroids, build a fleet, research upgrades and conquer every sector.
 
-**Play it:** [cursedprograms.github.io/comets-and-the-commander](https://cursedprograms.github.io/comets-and-the-commander/)
-
-![A battle around the Commander](images/battle.jpg)
+<div align="center">
+  <a href="https://cursedprograms.github.io/comets-and-the-commander/">
+    <img src="images/battle.jpg" alt="Play Comets and the Commander: a battle around the Commander" width="100%">
+  </a>
+  <br><br>
+  <a href="https://cursedprograms.github.io/comets-and-the-commander/">
+    <img src="https://img.shields.io/badge/%E2%96%B6%20PLAY%20NOW-in%20your%20browser-e0408a?style=for-the-badge" alt="Play now in your browser" height="40">
+  </a>
+  <p><sub>Click the picture or the button: it opens straight in your browser, nothing to install.</sub></p>
+</div>
 
 ## Gameplay
 

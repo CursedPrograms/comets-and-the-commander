@@ -533,7 +533,7 @@
         return;
       }
       if (o && o.kind === 'move') {
-        if (this.steer(o.point, this.t.speed, dt, 1.5)) this.order = null;
+        if (this.steer(o.point, o.speed || this.t.speed, dt, 1.5)) this.order = null;
         const e = inReach(hostiles(), this.pos, this.t.range + 6);
         if (e) this.fireAt(e);
         return;
@@ -1737,6 +1737,58 @@
     return p;
   }
 
+  // ---------- Formations (Homeworld style): a group sent somewhere keeps a shape, facing the way it travels ----------
+  const FORMATIONS = ['wedge', 'wall', 'sphere', 'claw'];
+  const FORMATION_NAME = { wedge: 'Wedge', wall: 'Wall', sphere: 'Sphere', claw: 'Claw' };
+  let formation = 'wedge';
+  try { const f = localStorage.getItem('cc-formation'); if (FORMATIONS.indexOf(f) >= 0) formation = f; } catch (e) { /* private mode */ }
+  function formationLabel() { $('formation').textContent = FORMATION_NAME[formation]; }
+  function nextFormation() {
+    formation = FORMATIONS[(FORMATIONS.indexOf(formation) + 1) % FORMATIONS.length];
+    try { localStorage.setItem('cc-formation', formation); } catch (e) { /* private mode */ }
+    formationLabel(); sfx.order();
+    flash('Formation: ' + FORMATION_NAME[formation] + '. Groups you send somewhere fly in it, at the speed of their slowest ship.');
+  }
+  // n slots round the destination; fwd is the way the group travels, s the gap between ships
+  function formationSlots(n, fwd, right, up, s) {
+    const out = [];
+    if (n === 1) return [new THREE.Vector3()];          // one ship goes where you clicked
+    if (formation === 'wedge') {
+      // a V with its point to the front; big groups stack more Vs behind, a little above and below
+      const arm = Math.max(3, Math.ceil(Math.sqrt(n)));
+      for (let k = 0; k < n; k++) {
+        const layer = Math.floor(k / (arm * 2 + 1)), i = k % (arm * 2 + 1);
+        const r = Math.ceil(i / 2), side = i % 2 ? -1 : 1;
+        const lift = (layer % 2 ? -1 : 1) * Math.ceil(layer / 2) * s;
+        out.push(new THREE.Vector3().addScaledVector(fwd, -(r + layer * 1.5) * s).addScaledVector(right, side * r * s).addScaledVector(up, lift));
+      }
+    } else if (formation === 'wall') {
+      // a flat square face-on to the way it travels: every gun points forward
+      const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+      for (let k = 0; k < n; k++) {
+        out.push(new THREE.Vector3().addScaledVector(right, (k % cols - (cols - 1) / 2) * s).addScaledVector(up, ((rows - 1) / 2 - Math.floor(k / cols)) * s));
+      }
+    } else if (formation === 'sphere') {
+      // a shell round the point (Fibonacci spread), big enough to keep the gap: guards from every side
+      const r = Math.max(s * 1.5, s * Math.sqrt(n / (4 * Math.PI)) * 1.75);
+      for (let k = 0; k < n; k++) {
+        const y = 1 - 2 * k / (n - 1), rr = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.3999632;
+        out.push(new THREE.Vector3().addScaledVector(right, Math.cos(a) * rr * r).addScaledVector(up, y * r).addScaledVector(fwd, Math.sin(a) * rr * r));
+      }
+    } else {
+      // claw: an arc open to the front, its arms reaching past the target; big groups get more arcs above and below
+      const perArc = Math.max(5, Math.ceil(n / Math.ceil(n / 24)));
+      for (let k = 0; k < n; k++) {
+        const arc = Math.floor(k / perArc), i = k % perArc, m = Math.min(perArc, n - arc * perArc);
+        const rc = Math.max(2, m * 0.55) * s;
+        const a = m === 1 ? Math.PI : (-1 + 2 * i / (m - 1)) * 2.1;   // a last ship alone: in the claw's mouth     // +-120 degrees
+        const lift = (arc % 2 ? -1 : 1) * Math.ceil(arc / 2) * s;
+        out.push(new THREE.Vector3().addScaledVector(fwd, -Math.cos(a) * rc).addScaledVector(right, Math.sin(a) * rc).addScaledVector(up, lift));
+      }
+    }
+    return out;
+  }
+
   function moveCommander(p, quiet) {
     commander.order = { kind: 'move', point: p.clone() };
     if (!quiet) { sfx.order(); say('commander_move', 0); marker(p, COL.pink); }
@@ -1770,7 +1822,7 @@
     }
     if (e instanceof Rock && ships.some((u) => isH(u.type))) {
       const res = RES_OF_ROCK[e.kind], fit = ships.filter((u) => isH(u.type) && UNIT[u.type].res === res);
-      if (!fit.length) { flash('That needs a ' + UNIT[res === 's' ? 'harvester' : res === 'w' ? 'hwater' : 'hfuel'].name.toLowerCase()); sfx.denied(); return true; }
+      if (!fit.length) { flash('That needs a ' + UNIT[{ s: 'harvester', w: 'hwater', f: 'hfuel', a: 'halu' }[res]].name.toLowerCase()); sfx.denied(); return true; }
       for (const u of fit) u.order = { kind: 'harvest', rock: e };
       sfx.order(); say('harvester_harvest', 0); marker(e.pos, COL.white);
       return true;
@@ -1784,15 +1836,28 @@
     const free = p.clone();                      // where the Pathfinder may go: anywhere
     if (withCommander) moveCommander(p, ships.length > 0);
     else intoAnySphere(p);                       // ships alone go no further than your spheres' edges
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    const cols = Math.ceil(Math.sqrt(ships.length));
-    ships.forEach((u, i) => {
-      const ox = (i % cols - (cols - 1) / 2) * 4.5, oy = (Math.floor(i / cols) - (cols - 1) / 2) * 4.5;
-      const pt = (u.type === 'pathfinder' ? free : p).clone().addScaledVector(right, ox).addScaledVector(up, oy);
-      if (withCommander) { pt.add(u.escort.clone().multiplyScalar(0.8)); u.post = null; }
+    // the formation faces the way the group travels (away from the camera when it barely moves)
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const fwd = p.clone().sub(centre);
+    if (fwd.lengthSq() < 9) fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, camUp);
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    right.normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+    // the big ships take the slots nearest the middle; the gap fits the biggest ship
+    const order = ships.slice().sort((a, b) => b.radius - a.radius);
+    const gap = Math.max(4.5, 2.4 * Math.max.apply(null, ships.map((u) => u.radius)) + 1.5);
+    const slots = formationSlots(order.length, fwd, right, up, gap);
+    // a group moves together, at its slowest warship's speed
+    const war = ships.filter((u) => !isH(u.type) && u.type !== 'pathfinder' && u.type !== 'captor');
+    const together = !withCommander && war.length > 1 ? Math.min.apply(null, war.map((u) => u.t.speed)) : 0;
+    order.forEach((u, i) => {
+      const pt = (u.type === 'pathfinder' ? free : p).clone().add(slots[i]);
+      if (withCommander) { pt.copy(p).add(u.escort.clone().multiplyScalar(0.8)); u.post = null; }
       else if (u.type !== 'pathfinder') intoAnySphere(pt);
       u.order = { kind: 'move', point: pt };
+      if (together && war.indexOf(u) >= 0) u.order.speed = together;
       // sent into a building's sphere away from the Commander: posted there, it guards that network
       if (!withCommander && !isH(u.type) && u.type !== 'pathfinder' && d2(pt, commander.pos) > R * R) {
         let nb = null, bd = BUILD_R * BUILD_R * 1.2;
@@ -1923,6 +1988,7 @@
     else if (k === 'z') selectHarvesters();
     else if (k === 'k') stayHere();
     else if (k === 'l') followCommander();
+    else if (k === 'v') nextFormation();
     else if (k === 'b') selectBase();
     else if (k === 'n') toggleMap();
     else if (k === 'p' || k === ' ') { e.preventDefault(); togglePause(); }
@@ -2030,6 +2096,8 @@
   $('select-harvesters').addEventListener('click', selectHarvesters);
   $('stay').addEventListener('click', stayHere);
   $('follow').addEventListener('click', followCommander);
+  $('formation').addEventListener('click', nextFormation);
+  formationLabel();
   $('select-base').addEventListener('click', selectBase);
   $('select-none').addEventListener('click', () => select([], false));
   $('home').addEventListener('click', resetCamera);

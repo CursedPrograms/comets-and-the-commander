@@ -49,6 +49,7 @@ A 3D space RTS that runs in the browser. You fly the Commander, a carrier, throu
 - **Colonies.** Every building has its own sphere, and buildings within reach of each other form a network. Fly the Commander away and the base you leave behind becomes a colony: a sphere of its own where your ships can fight, bringing in steel and water slowly (more with a refinery, a little fuel too). Jump to it with Spheres (J) and right-click to post ships there: they stay and guard it.
 - **Three queues.** Ships, base buildings and research build at the same time, 20 each. Click an item in a queue to cancel it (or right-click its button): everything it cost comes back.
 - **The Pathfinder.** A scout you can fly yourself, third person (T): W thrust, S brake, A/D turn, arrows pitch, Shift boost. It takes RTS orders anywhere, inside your sphere or out, burning fuel out there. It plants **black holes** (Space while flying, or the Black hole button, 250 fuel): for 20 seconds they pull in and swallow enemy ships.
+- **Formations.** Groups you send somewhere fly in a formation, Homeworld style: Wedge, Wall, Sphere or Claw (V, or the button on the Ships tab), facing the way they travel, the big ships in the middle. A group keeps together, at the speed of its slowest warship, so the fighters don't arrive alone.
 - **The panel.** Everything sits in one panel along the bottom, Age of Empires style: status, the Ships / Base / Research tabs and commands, the three queues, and the radar. The battlefield ends where the panel begins, and the panel slims down on short screens.
 - **Splash.** The Cursed splash screen first, like the Arcade Phantasm games; any key or click goes on to the menu.
 - **Buildings.** Solar plants, refineries (harvesters unload there for a quarter more ore), a Tech Centre, defence turrets, shipyards and repair docks. They float where they're built; solar plants power the rest, and you can see the sparks carry it: enemy ships caught in a spark take damage, so your power lines are a fence (and an Overlord's power lines hurt your ships). Short of power, everything works slower. Buy the Tractor and they travel with the Commander.
@@ -76,7 +77,7 @@ A 3D space RTS that runs in the browser. You fly the Commander, a carrier, throu
 | Order | Right-click space to move, an enemy to attack, a comet to mine; with the Commander selected, right-click flies it | Tap where to go |
 | View | Right-drag turns the view 360 degrees round you, wheel zooms | Drag, pinch |
 
-Keys: F/C/H build, X army, Z harvesters, B Commander, N sector map, Ctrl+1-9 make a group and 1-9 pick it, WASD or arrows turn the view, Q/E zoom, P pause, M sound, Esc menu.
+Keys: F/C/H build, X army, Z harvesters, B Commander, V formation, N sector map, Ctrl+1-9 make a group and 1-9 pick it, WASD or arrows turn the view, Q/E zoom, P pause, M sound, Esc menu.
 
 ## Files
 

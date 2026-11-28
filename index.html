@@ -29,9 +29,12 @@
         <div id="resources"></div>
         <div id="sector"></div>
         <div id="wave"></div>
+        <div class="meter"><i id="wave-bar"></i></div>
         <div id="base-hp"></div>
-        <div id="unit-count"></div>
+        <div class="meter"><i id="hull-bar"></i></div>
         <div id="power"></div>
+        <div class="meter"><i id="power-bar"></i></div>
+        <div id="unit-count"></div>
         <div id="selected-info">Nothing selected</div>
       </div>
       <div id="controls">
@@ -41,8 +44,8 @@
           <button class="tab" data-tab="research">Research</button>
         </div>
         <div class="tab-body on" data-tab="ships">
-          <button class="button" id="build-fighter" title="Build a fighter (F)">Fighter <span class="cost"></span></button>
-          <button class="button" id="build-cruiser" title="Build a cruiser (C)">Cruiser <span class="cost"></span></button>
+          <button class="button" id="build-fighter" title="Fast and cheap: circles its target and keeps firing. Good in numbers, weak alone.">Fighter <span class="cost"></span></button>
+          <button class="button" id="build-cruiser" title="Slow and heavy: holds its ground at range and soaks up fire. The backbone of a fleet.">Cruiser <span class="cost"></span></button>
           <button class="button" id="build-harvester" title="Steel harvester (H): mines meteorites">Steel harv. <span class="cost"></span></button>
           <button class="button" id="build-hwater" title="Water harvester: mines comets">Water harv. <span class="cost"></span></button>
           <button class="button" id="build-hfuel" title="Fuel harvester: mines green meteorites">Fuel harv. <span class="cost"></span></button>

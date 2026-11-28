@@ -452,8 +452,8 @@
       for (const b of n.buildings) {
         if (b.dead) continue;
         const k = b.kind === 'refinery' ? COLONY.refinery : 1;
-        state.steel += COLONY.s * k * dt * p; state.water += COLONY.w * k * dt * p;
-        if (b.kind === 'refinery') state.fuel += COLONY.f * 4 * dt * p;
+        addRes('s', COLONY.s * k * dt * p); addRes('w', COLONY.w * k * dt * p);
+        if (b.kind === 'refinery') addRes('f', COLONY.f * 4 * dt * p);
       }
     }
   }
@@ -1525,7 +1525,20 @@
   // three resources: steel (meteorites), water (comets), fuel (green meteorites). Kills and conquests pay steel.
   const RES = { s: 'steel', w: 'water', f: 'fuel', a: 'aluminium' };
   const RES_OF_ROCK = { asteroid: 's', comet: 'w', fuel: 'f', alu: 'a' };
-  function addRes(k, n) { state[RES[k]] += n; state.mined += Math.max(0, n); }
+  function addRes(k, n) { state[RES[k]] += n; state.mined += Math.max(0, n); if (n > 0) flowGain[k] += n; }
+  // income per minute, for the resource chips: what came in over the last 60 seconds of play
+  const flowGain = { s: 0, w: 0, f: 0, a: 0 };
+  let flowSamples = [], flowTimer = 0;
+  const flowRate = { s: 0, w: 0, f: 0, a: 0 };
+  function updateFlow(dt) {
+    flowTimer += dt;
+    if (flowTimer < 1) return;
+    flowTimer = 0;
+    flowSamples.push(Object.assign({}, flowGain));
+    flowGain.s = flowGain.w = flowGain.f = flowGain.a = 0;
+    if (flowSamples.length > 60) flowSamples.shift();
+    for (const k of Object.keys(flowRate)) flowRate[k] = Math.round(flowSamples.reduce((t, x) => t + x[k], 0) * 60 / Math.max(20, flowSamples.length));
+  }
   function addResources(n) { addRes('s', n); }
   function canPay(c) { return (state.steel >= (c.s || 0)) && (state.water >= (c.w || 0)) && (state.fuel >= (c.f || 0)) && (state.aluminium >= (c.a || 0)); }
   function costText(c) {
@@ -1535,8 +1548,11 @@
   }
   function costHtml(c) {
     const out = [];
-    if (c.s) out.push('<span class="r-s">' + c.s + '</span>'); if (c.w) out.push('<span class="r-w">' + c.w + '</span>'); if (c.f) out.push('<span class="r-f">' + c.f + '</span>');
-    if (c.a) out.push('<span class="r-a">' + c.a + '</span>');
+    for (const k of ['s', 'w', 'f', 'a']) {
+      if (!c[k]) continue;
+      const short = state && state[RES[k]] < c[k] ? ' short' : '';
+      out.push('<span class="r-' + k + short + '">' + c[k] + '</span>');
+    }
     return out.join(' ');
   }
 
@@ -2290,15 +2306,88 @@
   }
 
   // ---------- HUD ----------
+  const waveTop = { sector: null, top: 1 };
+  function setMeter(id, k, cls) {
+    const el = $(id);
+    el.style.width = Math.round(Math.max(0, Math.min(1, k)) * 100) + '%';
+    el.className = cls || '';
+  }
+
+  // ---------- hover cards (Age of Empires style): what a button builds, its stats, cost, time, key ----------
+  const KEYS = { 'build-fighter': 'F', 'build-cruiser': 'C', 'build-harvester': 'H', 'build-dreadnought': 'G', 'build-captor': 'U',
+    'build-pathfinder': 'Y', 'select-army': 'X', 'select-harvesters': 'Z', stay: 'K', follow: 'L', formation: 'V', 'select-base': 'B',
+    fly: 'T', hole: 'Space', spheres: 'J', 'open-map': 'N', home: 'Home', sound: 'M', pause: 'Esc' };
+  const tip = document.createElement('div');
+  tip.id = 'tip';
+  tip.hidden = true;
+  document.getElementById('game-container').appendChild(tip);
+  let tipFor = null;
+  function tipHtml(b) {
+    const id = b.id, out = [];
+    const head = (name, sub) => out.push('<b>' + name + '</b>' + (sub ? ' <span class="dim">' + sub + '</span>' : ''));
+    const stat = (pairs) => out.push('<div class="stats">' + pairs.filter((x) => x[1] !== null).map((x) => '<span>' + x[0] + ' <em>' + x[1] + '</em></span>').join('') + '</div>');
+    const needs = [];
+    let cost = null, time = null;
+    if (id.startsWith('build-')) {
+      const type = id.slice(6), t = UNIT[type];
+      head(t.name, KEYS[id] ? '(' + KEYS[id] + ')' : '');
+      stat([['Hull', Math.round(t.hp * hullMult())], ['Damage', t.dmg ? Math.round(t.dmg * dmgMult()) : null], ['Range', t.range || null],
+            ['Speed', t.speed], ['Cargo', t.cargo || null], ['Max', t.max || null]]);
+      cost = unitCost(type); time = buildTime(t.build) / buildSpeed();
+      if (t.tech && !hasTech()) needs.push('a Tech Centre');
+    } else if (id.startsWith('bld-')) {
+      const k = id.slice(4), bd = BUILDINGS[k];
+      head(bd.name);
+      stat([['Hull', Math.round(bd.hp * hullMult())], ['Power', (bd.power > 0 ? '+' : '') + bd.power]]);
+      cost = bd.cost; time = bd.build;
+    } else if (id.startsWith('up-')) {
+      const k = id.slice(3), u = UPGRADES[k], lvl = state.up[k] + commander.uqueue.filter((q) => q.type === k).length;
+      head(u.name, u.costs.length > 1 ? 'level ' + Math.min(lvl + 1, u.costs.length) + ' of ' + u.costs.length : '');
+      if (lvl < u.costs.length) { cost = u.costs[lvl]; time = u.build; } else needs.push('nothing: fully upgraded');
+      if (u.tech && !hasTech()) needs.push('a Tech Centre');
+    } else if (id === 'refit') {
+      head(state.mark + 1 < MARKS.length ? 'Mark ' + ROMAN[state.mark + 1] + ': ' + MARKS[state.mark + 1].name : 'Mark ' + ROMAN[state.mark], 'now Mk ' + ROMAN[state.mark] + ' ' + MARKS[state.mark].name);
+      const m = MARKS[state.mark + 1];
+      if (m) { cost = m.building ? BUILDINGS[m.building].cost : m.cost; time = m.building ? BUILDINGS[m.building].build : m.build; }
+    } else head(b.textContent.trim(), KEYS[id] ? '(' + KEYS[id] + ')' : '');
+    if (b.dataset.tip) out.push('<p>' + b.dataset.tip + '</p>');
+    if (cost) out.push('<div class="cost">' + costHtml(cost) + (time ? ' <span class="dim">' + Math.round(time) + ' s</span>' : '') + '</div>');
+    if (needs.length) out.push('<div class="needs">Needs ' + needs.join(', ') + '</div>');
+    return out.join('');
+  }
+  function showTip(b) {
+    tipFor = b;
+    tip.innerHTML = tipHtml(b);
+    tip.hidden = false;
+    const r = b.getBoundingClientRect(), pr = $('panel').getBoundingClientRect(), w = tip.offsetWidth;
+    tip.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.bottom = (window.innerHeight - pr.top + 8) + 'px';
+  }
+  function hideTip() { tipFor = null; tip.hidden = true; }
+  for (const b of document.querySelectorAll('#panel .button')) {
+    if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); }      // the card instead of the browser's tooltip
+    if (KEYS[b.id]) b.dataset.key = KEYS[b.id];
+    b.addEventListener('mouseenter', () => showTip(b));
+    b.addEventListener('mouseleave', hideTip);
+  }
+
   function updateHUD() {
-    ui.resources.innerHTML = '<span class="r-s">Steel ' + Math.floor(state.steel) + '</span> <span class="r-w">Water ' + Math.floor(state.water) +
-      '</span> <span class="r-f">Fuel ' + Math.floor(state.fuel) + '</span> <span class="r-a">Alu ' + Math.floor(state.aluminium) + '</span>';
+    if (tipFor && !tip.hidden) tip.innerHTML = tipHtml(tipFor);   // costs turn red/white as resources change
+    // resource chips: a swatch, the amount, what came in over the last minute
+    ui.resources.innerHTML = [['s', 'Steel'], ['w', 'Water'], ['f', 'Fuel'], ['a', 'Alu']].map(([k, n]) =>
+      '<span class="res r-' + k + '" title="' + n + ': ' + Math.floor(state[RES[k]]) + ' (+' + flowRate[k] + ' a minute)"><i></i>' + Math.floor(state[RES[k]]) +
+      '<small>' + (flowRate[k] ? '+' + flowRate[k] + '/m' : '') + '</small></span>').join('');
     const s = state.current;
     if (s) {
       ui.sector.textContent = 'Sector ' + (s.level + 1) + '/' + SECTORS + ': ' + s.faction.name + (s.conquered ? ' (conquered)' : ', ' + plural(s.hives.filter(alive).length, 'hive'));
       ui.sector.style.color = hex(s.faction.glow);
       ui.wave.textContent = s.conquered ? 'Conquered ' + conqueredCount() + '/' + SECTORS + '. Open Sectors (N) to move on.' : 'Next wave in ' + Math.max(0, Math.ceil(s.nextWave)) + 's. Conquered ' + conqueredCount() + '/' + SECTORS;
+      // the wave meter fills as the wave comes
+      if (s !== waveTop.sector || s.nextWave > waveTop.top + 0.5) { waveTop.sector = s; waveTop.top = Math.max(1, s.nextWave); }
+      setMeter('wave-bar', s.conquered ? 0 : 1 - Math.max(0, s.nextWave) / waveTop.top, s.nextWave < 10 ? 'hot' : '');
     }
+    const hullK = Math.max(0, commander.hp) / commander.maxHp;
+    setMeter('hull-bar', hullK, hullK < 0.3 ? 'hot' : hullK < 0.6 ? 'warn' : '');
     ui.base.innerHTML = 'Commander <span class="r-mark">Mk ' + ROMAN[state.mark] + ' ' + MARKS[state.mark].name + '</span>: hull ' + Math.max(0, Math.ceil(commander.hp)) + '/' + commander.maxHp;
     const army = units.filter((u) => !isH(u.type)).length;
     const pw = power();
@@ -2308,6 +2397,7 @@
     ui.power.textContent = 'Power: ' + pw.made + ' made, ' + pw.used + ' used' + (pw.ratio < 1 ? ' (LOW: ' + Math.round(pw.ratio * 100) + '%)' : '') +
       (networks.length > 1 || cols ? '. Networks: ' + networks.length + (cols ? ' (' + plural(cols, 'colony').replace('colonys', 'colonies') + ')' : '') : '');
     ui.power.style.color = pw.ratio < 1 ? '#f088e9' : '';
+    setMeter('power-bar', pw.made ? Math.min(1, pw.used / pw.made) : (pw.used ? 1 : 0), pw.ratio < 1 ? 'hot' : '');
     if (selection.length === 1) {
       const u = selection[0];
       let txt = u.name + ': hull ' + Math.max(0, Math.ceil(u.hp || 0)) + '/' + Math.round(u.maxHp || 0);
@@ -2322,7 +2412,12 @@
       if (u instanceof Rival) txt += ', ore ' + Math.floor(u.ore);
       if (u.kind === 'flagship') txt += ': ' + u.faction.specialAbout;
       ui.selected.textContent = txt;
-    } else if (selection.length > 1) ui.selected.textContent = selection.length + ' ships selected';
+    } else if (selection.length > 1) {
+      // what's selected, by kind: "5 Fighters, 2 Cruisers"
+      const by = {};
+      for (const e of selection) by[e.name] = (by[e.name] || 0) + 1;
+      ui.selected.textContent = Object.keys(by).sort((a, b) => by[b] - by[a]).map((n) => by[n] + ' ' + n + (by[n] > 1 && !/s$/.test(n) ? 's' : '')).join(', ');
+    }
     else ui.selected.textContent = 'Nothing selected';
     const tech = hasTech(), full = commander.queue.length >= CAP.queue, bfull = commander.bqueue.length >= CAP.queue, ufull = commander.uqueue.length >= CAP.queue;
     for (const type of Object.keys(UNIT)) {
@@ -2352,23 +2447,26 @@
       const adv = $('refit'), next = state.mark + 1, going = commander.uqueue.some((q) => q.kind === 'mark');
       if (next >= MARKS.length) {
         adv.innerHTML = 'Mark ' + ROMAN[state.mark] + ': ' + MARKS[state.mark].name + ' <span class="cost">fully refitted</span>';
-        adv.disabled = true; adv.title = 'Everything is open to you';
+        adv.disabled = true; adv.dataset.tip = 'The Commander is fully refitted: everything is open to you.';
       } else {
         const m = MARKS[next], bk = m.building;
         if (bk) {
           const building = queued((q) => q.type === bk) > 0;
           adv.innerHTML = 'Mk ' + ROMAN[next] + ': build a ' + BUILDINGS[bk].name + ' <span class="cost">' + (building ? 'building...' : costHtml(BUILDINGS[bk].cost)) + '</span>';
           adv.disabled = !state.running || building || bfull || !canPay(BUILDINGS[bk].cost);
-          adv.title = markName(next) + ' comes with your first ' + BUILDINGS[bk].name + ' (click to queue it): ' + markBrings(next);
+          adv.dataset.tip = markName(next) + ' comes with your first ' + BUILDINGS[bk].name + ' (click to queue it). It brings: ' + markBrings(next) + '.';
         } else {
           adv.innerHTML = 'Refit: Mk ' + ROMAN[next] + ' ' + m.name + ' <span class="cost">' + (going ? 'refitting...' : costHtml(m.cost)) + '</span>';
           adv.disabled = !state.running || going || ufull || !canPay(m.cost);
-          adv.title = 'Refit the Commander to ' + markName(next) + ' (' + m.build + ' s): ' + markBrings(next);
+          adv.dataset.tip = 'Refit the Commander to ' + markName(next) + ' (' + m.build + ' s). It brings: ' + markBrings(next) + '.';
         }
       }
       const holes = markOk('hole');
       $('fly').style.display = $('hole').style.display = holes ? '' : 'none';
       $('base-note').style.display = Object.keys(BUILDINGS).some((k) => markOk('building', k)) ? 'none' : '';
+      // a dot on the Research tab when the next mark is in reach
+      const rt = document.querySelector('.tab[data-tab="research"]');
+      rt.classList.toggle('ping', !adv.disabled && next < MARKS.length && !rt.classList.contains('on'));
     }
     // the two queues: ships, and buildings + upgrades
     const showQ = (q, prog, label, el, bar, speed) => {
@@ -2624,6 +2722,7 @@
 
   function begin() {
     state.running = true; state.started = true;
+    flowSamples = []; flowTimer = 0; for (const k of Object.keys(flowRate)) { flowRate[k] = 0; flowGain[k] = 0; }
     resetCamera();
     closeMenu();
     document.body.classList.add('playing');
@@ -2707,6 +2806,7 @@
 
   let checkTimer = 0, saveTimer = 30;
   function step(dt) {
+    updateFlow(dt);
     state.time += dt;
     checkTimer -= dt;
     if (checkTimer <= 0) { checkTimer = 0.5; checkSectors(); if (state.over) return; }

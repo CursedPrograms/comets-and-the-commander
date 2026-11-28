@@ -249,7 +249,7 @@ body.playing .floating-chat-kofi-popup-iframe-mobi { display: none !important; }
 
 /* the three resources */
 .r-s { color: #bfb2a6; }
-.r-a { color: #eaf7ff; text-shadow: none; }
+.r-a { color: #eaf7ff; }
 .r-w { color: #34a9e3; }
 .r-f { color: #39ff6a; }
 #resources span { margin-right: 10px; }
@@ -395,3 +395,54 @@ body:not(.playing) #panel { display: none; }
 .button.mark { border-color: #ffc977; color: #ffc977; }
 .r-mark { color: #ffc977; }
 .mark-note { color: var(--blue-light); font-size: 14px; padding: 7px 4px; }
+
+/* ---------- UI upgrades ---------- */
+/* resource chips: a swatch, the amount, the income a minute */
+#resources { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 14px; }
+#resources .res { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
+#resources .res small { font-size: 9px; font-weight: normal; color: #8fa3b3; }
+.res i, .cost span::before {
+  display: inline-block; width: 8px; height: 8px; content: ''; background-color: currentColor;
+}
+.res i { width: 10px; height: 10px; }
+.cost span::before { margin-right: 3px; vertical-align: 1px; }
+.cost span.dim::before { display: none; }
+.cost span.short { color: #ff5a5a; }
+.cost span.short::before { background-color: #ff5a5a; }
+
+/* meters under the wave, the hull and the power */
+.meter { height: 4px; margin: 1px 0 3px; background-color: var(--blue-dark); max-width: 260px; }
+.meter i { display: block; height: 100%; width: 0; background-color: var(--blue-light); }
+.meter i.warn { background-color: #ffc977; }
+.meter i.hot { background-color: var(--pink); }
+#wave-bar { background-color: #ffc977; }
+#wave-bar.hot { background-color: var(--pink); }
+
+/* hotkeys: a small letter in the corner of the build buttons, after the name on the commands */
+#controls .tab-body .button { position: relative; }
+#controls .tab-body .button[data-key] { padding-right: 16px; }
+#controls .tab-body .button[data-key]::after {
+  content: attr(data-key); position: absolute; top: 1px; right: 3px; font-size: 9px; color: #8fa3b3;
+}
+#controls .commands .button[data-key]::after { content: attr(data-key); margin-left: 5px; font-size: 10px; color: #8fa3b3; }
+.button:disabled[data-key]::after { color: #4d6676; }
+
+/* the Research tab's dot: the next mark is in reach */
+.tab.ping::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; background-color: #ffc977; vertical-align: 1px; }
+
+/* hover cards, Age of Empires style */
+#tip {
+  position: absolute; z-index: 12; width: 280px; padding: 8px 10px;
+  background-color: var(--navy); border: 2px solid var(--blue-light);
+  font-size: 13px; line-height: 1.4; pointer-events: none;
+}
+#tip[hidden] { display: none; }
+#tip b { color: var(--white); font-size: 14px; }
+#tip .dim { color: #8fa3b3; font-size: 12px; }
+#tip p { margin: 4px 0; color: #cfdbe3; }
+#tip .stats { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0; color: #8fa3b3; font-size: 12px; }
+#tip .stats em { font-style: normal; color: var(--white); }
+#tip .cost { margin-top: 4px; }
+#tip .cost span { margin-right: 6px; }
+#tip .needs { margin-top: 4px; color: var(--pink); }
+@media (hover: none) { #tip { display: none; } }

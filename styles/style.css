@@ -390,3 +390,8 @@ body:not(.playing) #panel { display: none; }
   #queues { font-size: 11px; }
   #message { font-size: 13px; padding: 6px 10px; }
 }
+
+/* the marks: the Refit button and the Commander's mark beside the resources */
+.button.mark { border-color: #ffc977; color: #ffc977; }
+.r-mark { color: #ffc977; }
+.mark-note { color: var(--blue-light); font-size: 14px; padding: 7px 4px; }

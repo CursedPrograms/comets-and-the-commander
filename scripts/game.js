@@ -67,8 +67,46 @@
     shipyard: { name: 'Shipyard',     cost: { s: 320, w: 120 }, build: 15, hp: 1500, power: -50, model: 'shipyard' },
     repair:   { name: 'Repair dock',  cost: { s: 180, w: 80 }, build: 10, hp: 1000, power: -30, model: 'repairDock' },
     // the special refinery: aluminium can only be unloaded and processed here
-    smelter:  { name: 'Smelter',      cost: { s: 300, w: 150 }, build: 14, hp: 1300, power: -50, model: 'refinery' }
+    smelter:  { name: 'Smelter',      cost: { s: 300, w: 150 }, build: 14, hp: 1300, power: -50, model: 'refinery' },
+    // the Commander's refit yard: building it takes the Commander to Mark IV
+    stardock: { name: 'Stardock',     cost: { s: 800, w: 500, a: 150 }, build: 30, hp: 2600, power: -80, model: 'stardock' }
   };
+  // ---------- Marks (Mk I to Mk IV, like Age of Empires' ages): you start with fighters and harvesters. Mark II is
+  // a refit (Research tab, it queues like research); Mark III comes with your first Tech Centre, Mark IV with the
+  // Stardock. Each brings in a few more things. ----------
+  const MARKS = [
+    { name: 'Frontier' },
+    { name: 'Outpost',  cost: { s: 500, w: 250 }, build: 25 },
+    { name: 'Dominion', building: 'tech' },
+    { name: 'Imperium', building: 'stardock' }
+  ];
+  const ROMAN = ['I', 'II', 'III', 'IV'];
+  // the mark each thing comes in (not listed: Mark I, Frontier, from the start)
+  const MARK_OF = {
+    unit: { cruiser: 1, halu: 1, pathfinder: 2, dreadnought: 3, captor: 3 },
+    building: { solar: 1, refinery: 1, turret: 1, smelter: 1, tech: 1, shipyard: 2, repair: 2, stardock: 2 },
+    upgrade: { armour: 1, guns: 1, weapons: 2, hulls: 2, mining: 2, logistics: 2, tractor: 3 },
+    hole: 2
+  };
+  function markOf(kind, key) { return (key === undefined ? MARK_OF[kind] : MARK_OF[kind][key]) || 0; }
+  function markOk(kind, key) { return markOf(kind, key) <= state.mark; }
+  function markName(a) { return 'Mark ' + ROMAN[a] + ' (' + MARKS[a].name + ')'; }
+  // what a mark brings, for the Refit button and the announcement
+  function markBrings(a) {
+    const out = [];
+    for (const k of Object.keys(MARK_OF.unit)) if (MARK_OF.unit[k] === a) out.push(UNIT[k].name);
+    for (const k of Object.keys(MARK_OF.building)) if (MARK_OF.building[k] === a) out.push(BUILDINGS[k].name);
+    for (const k of Object.keys(MARK_OF.upgrade)) if (MARK_OF.upgrade[k] === a) out.push(UPGRADES[k].name + (UPGRADES[k].tech ? ' research' : ''));
+    if (MARK_OF.hole === a) out.push('black holes');
+    return out.join(', ');
+  }
+  function locked(kind, key, what) {
+    const a = markOf(kind, key);
+    if (a <= state.mark) return false;
+    flash(what + ' comes with ' + markName(a) + ': refit on the Research tab.');
+    sfx.denied();
+    return true;
+  }
   const OUTPOST_R = 55;            // a captured nest's own sphere
   const BUILD_R = 50;              // every building's own sphere: your ships can fight there
   const LINK = 120;                // buildings this close are one network (their power lines reach)
@@ -335,7 +373,7 @@
       if (this.uqueue.length) {
         const item = this.uqueue[0];
         // research is slower short of power
-        this.uprogress += dt * (UPGRADES[item.type].tech ? Math.max(0.25, power().ratio) : 1);
+        this.uprogress += dt * (UPGRADES[item.type] && UPGRADES[item.type].tech ? Math.max(0.25, power().ratio) : 1);   // a refit needs no power
         if (this.uprogress >= item.time) { this.uqueue.shift(); this.uprogress = 0; finishItem(item); }
       }
       if (this.queue.length) {
@@ -1283,6 +1321,7 @@
   function plantHole() {
     if (!state || !state.running) return;
     const pf = units.find((u) => u.type === 'pathfinder' && !u.dead);
+    if (locked('hole', undefined, 'Black holes')) return;
     if (!pf) { flash('Black holes come from the Pathfinder: build one first'); sfx.denied(); return; }
     if (holes.filter((h) => !h.dead).length >= HOLE.max) { flash('At most ' + HOLE.max + ' black holes at once'); sfx.denied(); return; }
     if (!pay(HOLE.cost, 'a black hole')) return;
@@ -1529,6 +1568,7 @@
   function queueUnit(type) {
     if (!state || !state.running) return;
     const t = UNIT[type], cost = unitCost(type);
+    if (locked('unit', type, 'The ' + t.name)) return;
     if (queueFull()) return;
     if (t.tech && !hasTech()) { flash('A ' + t.name + ' needs a Tech Centre'); sfx.denied(); return; }
     if (isH(type) && harvesterCount() >= CAP.harvesters) { flash('Harvesters are capped at ' + CAP.harvesters); sfx.denied(); return; }
@@ -1542,6 +1582,7 @@
   function queueBuilding(kind) {
     if (!state || !state.running) return;
     const b = BUILDINGS[kind];
+    if (locked('building', kind, 'The ' + b.name)) return;
     if (queueFull(true) || !pay(b.cost, 'a ' + b.name)) return;
     commander.bqueue.push({ kind: 'building', type: kind, time: b.build, name: b.name, cost: b.cost });
     sfx.queue();
@@ -1550,6 +1591,7 @@
   function queueUpgrade(kind) {
     if (!state || !state.running) return;
     const u = UPGRADES[kind];
+    if (locked('upgrade', kind, u.name)) return;
     const level = state.up[kind] + queued((q) => q.type === kind);
     if (level >= u.costs.length) { flash(u.name + ' is fully upgraded'); sfx.denied(); return; }
     if (u.tech && !hasTech()) { flash(u.name + ' research needs a Tech Centre'); sfx.denied(); return; }
@@ -1558,6 +1600,31 @@
     if (!pay(cost, u.name + ' ' + (level + 1))) return;
     commander.uqueue.push({ kind: 'upgrade', type: kind, time: u.build, name: u.name + (u.costs.length > 1 ? ' ' + (level + 1) : ''), cost: cost });
     sfx.queue();
+  }
+
+  function refit() {
+    if (!state || !state.running) return;
+    const next = state.mark + 1;
+    if (next >= MARKS.length) { flash('The Commander is fully refitted: ' + markName(state.mark) + '.'); sfx.denied(); return; }
+    const a = MARKS[next];
+    if (a.building) {          // Marks III and IV: build the building that brings them
+      if (queued((q) => q.type === a.building)) { flash('The ' + BUILDINGS[a.building].name + ' is in the base queue: ' + markName(next) + ' comes when it\'s built.'); sfx.denied(); return; }
+      queueBuilding(a.building);
+      return;
+    }
+    if (commander.uqueue.some((q) => q.kind === 'mark')) { flash('Already refitting: it\'s in the research queue.'); sfx.denied(); return; }
+    if (queueFull('u')) return;
+    if (!pay(a.cost, 'the refit to ' + markName(next))) return;
+    commander.uqueue.push({ kind: 'mark', type: 'mark', time: a.build, name: 'Refit: Mk ' + ROMAN[next], cost: a.cost });
+    sfx.queue();
+    flash('Refitting the Commander to ' + markName(next) + ': ' + markBrings(next) + '.');
+  }
+  function markUp() {
+    state.mark++;
+    sfx.upgrade();
+    say('announce_upgrade', 0, true);
+    flash('The Commander is ' + markName(state.mark) + '. New: ' + markBrings(state.mark) + '.');
+    saveGame();
   }
 
   // cancel a queued item: everything it cost comes back (also the one being built). Upgrades queued after it
@@ -1590,11 +1657,14 @@
       const at = commander.pos.clone().add(randDirM().multiplyScalar(26 + Math.random() * 30));
       intoSphere(at);
       new Building(item.type, at);
+      const nm = MARKS[state.mark + 1];
+      if (nm && nm.building === item.type) { markUp(); return; }   // the Tech Centre (Mk III), the Stardock (Mk IV)
       sfx.build();
       say('announce_upgrade', 0);
       flash(item.name + ' built' + (item.type !== 'solar' && power().ratio < 1 ? '. Low power: build a solar plant.' : ''));
       return;
     }
+    if (item.kind === 'mark') { markUp(); return; }
     if (item.kind === 'upgrade') {
       state.up[item.type]++;
       if (item.type === 'hulls') for (const u of units) { const add = u.t.hp * 0.2; u.maxHp += add; u.hp += add; }
@@ -2092,6 +2162,7 @@
   $('fly').addEventListener('click', () => { if (pilot) stopPiloting('You hand the Pathfinder back: right-click to send it anywhere, inside or outside the sphere.'); else startPiloting(); });
   $('hole').addEventListener('click', () => plantHole());
   for (const k of Object.keys(UPGRADES)) $('up-' + k).addEventListener('click', () => queueUpgrade(k));
+  $('refit').addEventListener('click', refit);
   $('select-army').addEventListener('click', selectArmy);
   $('select-harvesters').addEventListener('click', selectHarvesters);
   $('stay').addEventListener('click', stayHere);
@@ -2228,7 +2299,7 @@
       ui.sector.style.color = hex(s.faction.glow);
       ui.wave.textContent = s.conquered ? 'Conquered ' + conqueredCount() + '/' + SECTORS + '. Open Sectors (N) to move on.' : 'Next wave in ' + Math.max(0, Math.ceil(s.nextWave)) + 's. Conquered ' + conqueredCount() + '/' + SECTORS;
     }
-    ui.base.textContent = 'Commander hull: ' + Math.max(0, Math.ceil(commander.hp)) + '/' + commander.maxHp;
+    ui.base.innerHTML = 'Commander <span class="r-mark">Mk ' + ROMAN[state.mark] + ' ' + MARKS[state.mark].name + '</span>: hull ' + Math.max(0, Math.ceil(commander.hp)) + '/' + commander.maxHp;
     const army = units.filter((u) => !isH(u.type)).length;
     const pw = power();
     ui.units.textContent = 'Fleet: ' + army + '/' + CAP.warships + ' warships, ' + (units.length - army) + '/' + CAP.harvesters + ' harvesters, ' +
@@ -2258,11 +2329,13 @@
       const b = $('build-' + type);
       if (!b) continue;
       const cost = unitCost(type);
+      b.style.display = markOk('unit', type) ? '' : 'none';
       b.querySelector('.cost').innerHTML = costHtml(cost);
       b.disabled = !state.running || full || !canPay(cost) || (UNIT[type].tech && !tech);
     }
     for (const kind of Object.keys(BUILDINGS)) {
       const b = $('bld-' + kind);
+      b.style.display = markOk('building', kind) ? '' : 'none';
       b.querySelector('.cost').innerHTML = costHtml(BUILDINGS[kind].cost);
       b.disabled = !state.running || bfull || !canPay(BUILDINGS[kind].cost);
     }
@@ -2270,9 +2343,32 @@
       const u = UPGRADES[kind], max = u.costs.length;
       const lvl = state.up[kind] + commander.uqueue.filter((q) => q.type === kind).length;
       const b = $('up-' + kind);
+      b.style.display = markOk('upgrade', kind) ? '' : 'none';
       b.querySelector('.cost').innerHTML = lvl >= max ? 'max' : costHtml(u.costs[lvl]);
       b.querySelector('.lvl').textContent = max > 1 ? state.up[kind] : (state.up[kind] ? 'on' : '');
       b.disabled = !state.running || ufull || lvl >= max || !canPay(u.costs[lvl]) || (u.tech && !tech);
+    }
+    {
+      const adv = $('refit'), next = state.mark + 1, going = commander.uqueue.some((q) => q.kind === 'mark');
+      if (next >= MARKS.length) {
+        adv.innerHTML = 'Mark ' + ROMAN[state.mark] + ': ' + MARKS[state.mark].name + ' <span class="cost">fully refitted</span>';
+        adv.disabled = true; adv.title = 'Everything is open to you';
+      } else {
+        const m = MARKS[next], bk = m.building;
+        if (bk) {
+          const building = queued((q) => q.type === bk) > 0;
+          adv.innerHTML = 'Mk ' + ROMAN[next] + ': build a ' + BUILDINGS[bk].name + ' <span class="cost">' + (building ? 'building...' : costHtml(BUILDINGS[bk].cost)) + '</span>';
+          adv.disabled = !state.running || building || bfull || !canPay(BUILDINGS[bk].cost);
+          adv.title = markName(next) + ' comes with your first ' + BUILDINGS[bk].name + ' (click to queue it): ' + markBrings(next);
+        } else {
+          adv.innerHTML = 'Refit: Mk ' + ROMAN[next] + ' ' + m.name + ' <span class="cost">' + (going ? 'refitting...' : costHtml(m.cost)) + '</span>';
+          adv.disabled = !state.running || going || ufull || !canPay(m.cost);
+          adv.title = 'Refit the Commander to ' + markName(next) + ' (' + m.build + ' s): ' + markBrings(next);
+        }
+      }
+      const holes = markOk('hole');
+      $('fly').style.display = $('hole').style.display = holes ? '' : 'none';
+      $('base-note').style.display = Object.keys(BUILDINGS).some((k) => markOk('building', k)) ? 'none' : '';
     }
     // the two queues: ships, and buildings + upgrades
     const showQ = (q, prog, label, el, bar, speed) => {
@@ -2505,7 +2601,7 @@
   }
 
   function freshState(seed) {
-    return { seed: seed, steel: 800, water: 300, fuel: 250, aluminium: 0, mined: 0, kills: 0, running: false, started: false, over: false, time: 0, lastFight: -99,
+    return { seed: seed, mark: 0, steel: 800, water: 300, fuel: 250, aluminium: 0, mined: 0, kills: 0, running: false, started: false, over: false, time: 0, lastFight: -99,
       nextStrike: STRIKE.first[0] + Math.random() * (STRIKE.first[1] - STRIKE.first[0]), current: null,
       nextRaid: RAIDS.first, raids: 0,
       up: { weapons: 0, hulls: 0, mining: 0, logistics: 0, armour: 0, guns: 0, tractor: 0 } };
@@ -2517,13 +2613,12 @@
     buildWorld(seed);
     const c = commander.pos;
     ['harvester', 'harvester', 'hwater', 'hfuel'].forEach((t, i) => new Unit(t, c.clone().add(new THREE.Vector3(15 - i * 10, -3, 8))));
-    for (let i = 0; i < 5; i++) new Unit('fighter', c.clone().add(new THREE.Vector3(-12 + i * 6, 7, 16)));
-    new Unit('cruiser', c.clone().add(new THREE.Vector3(0, 3, -18)));
+    for (let i = 0; i < 7; i++) new Unit('fighter', c.clone().add(new THREE.Vector3(-18 + i * 6, 7, 16)));
     sectors[0].visited = true;
     sectors[0].nextWave = WAVES.first;
     begin();
     say('announce_start', 0, true);
-    flash('Harvesters mine on their own: build more of them, then a fleet. Destroy the hives to conquer this sector.');
+    flash('Mark I, Frontier: fighters and harvesters only. Mine, build a fleet, and refit the Commander (Research tab) for cruisers, buildings and more. Destroy the hives to conquer this sector.');
     saveGame();
   }
 
@@ -2540,7 +2635,7 @@
   function saveGame(announce) {
     if (!state || !state.started || state.over) return;
     const data = {
-      world: worldVersion, seed: state.seed, time: state.time, steel: state.steel, water: state.water, fuel: state.fuel, aluminium: state.aluminium, mined: state.mined, kills: state.kills, up: state.up, nextStrike: state.nextStrike,
+      world: worldVersion, seed: state.seed, mark: state.mark, time: state.time, steel: state.steel, water: state.water, fuel: state.fuel, aluminium: state.aluminium, mined: state.mined, kills: state.kills, up: state.up, nextStrike: state.nextStrike,
       nextRaid: state.nextRaid, raids: state.raids,
       sectors: sectors.map((s) => ({ visited: s.visited, conquered: s.conquered, wave: s.wave, nextWave: s.nextWave })),
       hives: [].concat.apply([], sectors.map((s) => s.hives.filter((h) => !h.nest).map((h) => (h.dead ? 0 : Math.round(h.hp))))),
@@ -2574,6 +2669,7 @@
     Object.assign(state, { time: data.time, steel: data.steel !== undefined ? data.steel : (data.resources || 0), water: data.water || 0, fuel: data.fuel || 0, aluminium: data.aluminium || 0, mined: data.mined, kills: data.kills, up: data.up, nextStrike: data.nextStrike,
       nextRaid: data.nextRaid === undefined ? RAIDS.first : data.nextRaid, raids: data.raids || 0 });
     state.up = Object.assign(freshState(0).up, data.up);
+    state.mark = data.mark === undefined ? MARKS.length - 1 : data.mark;   // saves from before the marks keep everything
     buildWorld(data.seed, { world: data.world, hives: data.hives, rocks: data.rocks, commander: data.commander, nests: data.nests, rivals: data.rivals });
     data.sectors.forEach((s, i) => Object.assign(sectors[i], s));
     commander.maxHp = 3000 * (1 + 0.25 * state.up.armour);
@@ -2583,7 +2679,7 @@
     const all = (data.commander.queue || []).concat(data.commander.bqueue || [], data.commander.uqueue || []);
     commander.queue = all.filter((q) => q.kind === 'unit');
     commander.bqueue = all.filter((q) => q.kind === 'building');
-    commander.uqueue = all.filter((q) => q.kind === 'upgrade');
+    commander.uqueue = all.filter((q) => q.kind === 'upgrade' || q.kind === 'mark');
     for (const u of data.units) {
       const unit = new Unit(u.type, new THREE.Vector3().fromArray(u.pos));
       unit.hp = Math.min(unit.maxHp, u.hp); unit.cargo = u.cargo || 0;

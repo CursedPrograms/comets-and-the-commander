@@ -447,6 +447,25 @@ window.CC = window.CC || {};
     g.add(glowSprite(COL.light, 5, 0.7));
     return g;
   }
+  // the Stardock: two great rings on a spine, a cradle between them, lights round the rims
+  function buildStardock() {
+    const g = new THREE.Group();
+    part(new THREE.BoxGeometry(0.6, 0.6, 13), M.hull, 0, -3.6, 0, g);
+    for (const z of [-5, 5]) {
+      part(new THREE.TorusGeometry(4.2, 0.5, 8, 40), M.hull, 0, 0, z, g);
+      part(new THREE.TorusGeometry(4.2, 0.14, 6, 40), M.light, 0, 0, z + (z > 0 ? 0.5 : -0.5), g);
+      part(new THREE.BoxGeometry(0.4, 3.4, 0.4), M.hullDark, 0, -1.9, z, g);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      part(new THREE.BoxGeometry(0.25, 0.25, 10), M.hullDark, Math.cos(a) * 4.2, Math.sin(a) * 4.2, 0, g);
+      part(new THREE.BoxGeometry(0.2, 0.2, 0.2), i % 2 ? M.stripe : M.light, Math.cos(a) * 4.7, Math.sin(a) * 4.7, 5.6, g);
+    }
+    part(new THREE.BoxGeometry(1.6, 1.2, 6), M.hullBlue, 0, -2.4, 0, g);
+    part(new THREE.BoxGeometry(1.2, 0.2, 0.1), M.glass, 0, -2.1, 3.05, g);
+    g.add(glowSprite(0xffc977, 7, 0.45));
+    return g;
+  }
   // your very special ship: twice a cruiser, with a lance at the bow
   function buildDreadnought() {
     const g = new THREE.Group();
@@ -507,6 +526,7 @@ window.CC = window.CC || {};
   function turretPlatform() { const m = make('turretPlatform', buildTurretPlatform); m.size = 3; return m; }
   function shipyard() { const m = make('shipyard', buildShipyard); m.size = 5.5; return m; }
   function repairDock() { const m = make('repairDock', buildRepairDock); m.size = 4; return m; }
+  function stardock() { const m = make('stardock', buildStardock); m.size = 6; return m; }
   function dreadnought() { const m = make('dreadnought', buildDreadnought); m.size = 9; return m; }
   function captor() { const m = make('captor', buildCaptor); m.size = 2.4; return m; }
   // a rival Overlord: the carrier in its faction's colours
@@ -979,6 +999,6 @@ window.CC = window.CC || {};
 
   COL.enemy = ENEMY_GLOW;
   CC.COL = COL;
-  CC.models = { factionMats: factionMats, factionShip: factionShip, environment: environment, fighter: fighter, cruiser: cruiser, harvester: harvester, mothership: mothership, raider: raider, destroyer: destroyer, hive: hive, pathfinder: pathfinder, blackHole: blackHole, solar: solar, refinery: refinery, tech: tech, turretPlatform: turretPlatform, shipyard: shipyard, repairDock: repairDock, dreadnought: dreadnought, captor: captor, rivalCarrier: rivalCarrier, comet: comet, asteroid: asteroid, glowSprite: glowSprite, ringSprite: ringSprite, backdrop: backdrop };
+  CC.models = { factionMats: factionMats, factionShip: factionShip, environment: environment, fighter: fighter, cruiser: cruiser, harvester: harvester, mothership: mothership, raider: raider, destroyer: destroyer, hive: hive, pathfinder: pathfinder, blackHole: blackHole, solar: solar, refinery: refinery, tech: tech, turretPlatform: turretPlatform, shipyard: shipyard, repairDock: repairDock, stardock: stardock, dreadnought: dreadnought, captor: captor, rivalCarrier: rivalCarrier, comet: comet, asteroid: asteroid, glowSprite: glowSprite, ringSprite: ringSprite, backdrop: backdrop };
   CC.fx = { trail: trail, setScene: setScene, bolt: bolt, spark: spark, explosion: explosion, shieldFlash: shieldFlash, line: line, zap: zap, update: update, clear: clear };
 })(window.CC);

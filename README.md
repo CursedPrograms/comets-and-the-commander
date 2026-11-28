@@ -76,6 +76,13 @@ A 3D space RTS that runs in the browser. You fly the Commander, a carrier, throu
 
 ![Your ships (top row) and some of the enemy factions](images/ships.jpg)
 
+## Windows exe
+
+`cpp/` builds **CometsAndTheCommander.exe**: the same game in its own window, no browser needed. It isn't a rewrite: the exe carries the web game inside it (HTML, CSS, JS, music and voices, and three.js, so it plays offline), unpacks it once per version into `%LOCALAPPDATA%\Cursed Entertainment\Comets and the Commander` and shows it with WebView2, which comes with Windows 11. Saves live there too.
+
+- F11 or Alt+Enter: full screen. `--dev` opens it with the developer tools (F12).
+- Build: `cppuild.bat` (or `build.ps1`, `build.sh` from Git Bash) with Visual Studio 2022 and Python: it packs the game (`pack_game.py`) and compiles `main.cpp` into `cpp\dist\CometsAndTheCommander.exe`.
+
 ## Controls
 
 | | Mouse | Touch |
@@ -94,6 +101,7 @@ Keys: F/C/H build, X army, Z harvesters, B Commander, V formation, N sector map,
 - `scripts/factions.js` - the ten enemy factions
 - `scripts/models.js` - ship models, backdrop and effects (three.js r128)
 - `scripts/audio.js` - music, synthesised sound effects and voice playback
+- `cpp/` - the Windows exe: `main.cpp` (a WebView2 window), `pack_game.py` (packs the game into it), `app.ico`, build scripts
 - `audio/music/` - the soundtrack
 - `audio/voice/` - voice lines, generated with [Piper](https://github.com/rhasspy/piper) TTS (Amy and Ryan voices)
 - `images/` - screenshots
